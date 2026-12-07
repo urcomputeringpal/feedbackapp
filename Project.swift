@@ -7,6 +7,9 @@ let project = Project(
             "DEVELOPMENT_TEAM": "X5RYB6DN28"
         ]
     ),
+    // Skip Tuist's generated resource accessors (Derived/Sources), which are
+    // gitignored, so a fresh clone builds in Xcode without running Tuist.
+    resourceSynthesizers: [],
     targets: [
         .target(
             name: "FeedbackApp",
