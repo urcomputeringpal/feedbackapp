@@ -135,7 +135,7 @@ From Siri on HomeView, the session's client is `intelligenceflowd` itself, and t
 For the snippet intent, no snippet response ever arrives. The response is never donated, the snippet intent never runs, and Siri cancels the `com.apple.intelligenceflow.response.dialog.inform` action 30 seconds later:
 
 ```
-10:47:09.425 rapportd [RPNWPeer] Request from Kitchen:0x600007870f07000, senderID=308ac05cf742, …
+10:47:09.425 rapportd [RPNWPeer] Request from Kitchen:0x…, senderID=…, …
 10:47:14.132 intelligenceflowd route: session=86C99E8F-… tool=com.urcomputeringpal.FeedbackApp.ShowCounterCardIntent -> direct
 10:47:14.182 FeedbackApp [PerformAction] Invoking ShowCounterCardIntent.perform()
 10:47:14.186 FeedbackApp Show Counter Card returned a dialog and CounterSnippetIntent (isVoiceOnly: true)
@@ -182,4 +182,4 @@ This needs every tool that returns a snippet intent to check `isVoiceOnly`, whic
 
 ## Related Feedbacks
 
-None known.
+- Show App Intents snippets on Apple HomeView's screen: `feedbacks/homeview-siri-show-snippets.md` on this branch.
