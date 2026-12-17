@@ -24,7 +24,7 @@ Interactive snippets suit HomeView: a person across the kitchen can see a result
 4. Hold the iPhone's side button and ask: "Show the counter card in Counter Lab". Its result has a dialog and an interactive snippet intent.
 5. Look at Counter Lab on the iPhone, which lists each intent the system ran and the `isVoiceOnly` it saw.
 
-Full reproduction case: https://github.com/urcomputeringpal/feedbackapp/tree/homeview-siri-snippet-result-never-completes
+Full reproduction case: https://github.com/urcomputeringpal/feedbackapp/tree/d28b3fb310c75ab80e63530d67179d98d44eae2e
 
 ## Expected Result
 
@@ -50,4 +50,4 @@ Apps that adopt snippets for Siri on iPhone get only their dialog on HomeView, a
 
 ## Related Feedbacks
 
-- Siri on Apple HomeView never answers when a tool's result includes a snippet intent: `feedbacks/homeview-siri-snippet-result-never-completes.md` on this branch.
+- Siri on Apple HomeView never answers when a tool's result includes a snippet intent: https://github.com/urcomputeringpal/feedbackapp/blob/d28b3fb310c75ab80e63530d67179d98d44eae2e/feedbacks/homeview-siri-snippet-result-never-completes.md

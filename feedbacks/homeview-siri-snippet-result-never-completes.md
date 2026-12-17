@@ -80,7 +80,7 @@ struct CounterSnippetIntent: SnippetIntent {
 }
 ```
 
-Full reproduction case: https://github.com/urcomputeringpal/feedbackapp/blob/homeview-siri-snippet-result-never-completes/FeedbackApp/Sources/CounterIntents.swift
+Full reproduction case: https://github.com/urcomputeringpal/feedbackapp/blob/d28b3fb310c75ab80e63530d67179d98d44eae2e/FeedbackApp/Sources/CounterIntents.swift
 
 ## Expected Result
 
@@ -182,4 +182,4 @@ This needs every tool that returns a snippet intent to check `isVoiceOnly`, whic
 
 ## Related Feedbacks
 
-- Show App Intents snippets on Apple HomeView's screen: `feedbacks/homeview-siri-show-snippets.md` on this branch.
+- Show App Intents snippets on Apple HomeView's screen, filed with this one: https://github.com/urcomputeringpal/feedbackapp/blob/d28b3fb310c75ab80e63530d67179d98d44eae2e/feedbacks/homeview-siri-show-snippets.md
