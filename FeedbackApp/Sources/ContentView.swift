@@ -16,6 +16,7 @@ struct ContentView: View {
           Text("“Read the counter aloud in Counter Lab”")
           Text("“Show the counter card in Counter Lab”")
           Text("“Show the counter summary in Counter Lab”")
+          Text("“Show the counter details in Counter Lab”")
         }
         Section("Verdicts") {
           let verdicts = ReproLog.verdicts(for: entries, now: now)
@@ -26,9 +27,12 @@ struct ContentView: View {
         }
         Section("What the system ran, newest first") {
           ForEach(entries.reversed(), id: \.self) { entry in
-            LabeledContent(
-              entry.event.rawValue,
-              value: entry.date.formatted(date: .omitted, time: .standard))
+            VStack(alignment: .leading) {
+              Text(entry.event.rawValue)
+              Text(entry.caption)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
           }
         }
       }
@@ -59,6 +63,14 @@ struct ContentView: View {
     let verdicts = ReproLog.verdicts(for: entries, now: now)
     for verdict in verdicts where !printed.contains(verdict) { print(verdict) }
     printed = Set(verdicts)
+  }
+}
+
+extension ReproLog.Entry {
+  var caption: String {
+    let time = date.formatted(date: .omitted, time: .standard)
+    guard let voiceOnly else { return time }
+    return "\(time) · isVoiceOnly: \(voiceOnly)"
   }
 }
 

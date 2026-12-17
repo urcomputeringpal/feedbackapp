@@ -1,8 +1,11 @@
 import AppIntents
 import SwiftUI
 
-// Three tools Siri can call, which differ only in what their result includes:
-// a dialog, a dialog and a snippet intent, or a dialog and a static view.
+// Four tools Siri can call, which differ only in what their result includes:
+// a dialog, a dialog and a snippet intent, a dialog and a static view, or
+// a value, a full and supporting dialog, and a snippet intent, as Apple's
+// "Displaying static and interactive snippets" sample does. Each records
+// systemContext.isVoiceOnly.
 
 /// Control: returns a dialog and no snippet.
 struct ReadCounterAloudIntent: AppIntent {
@@ -10,7 +13,7 @@ struct ReadCounterAloudIntent: AppIntent {
   static let description = IntentDescription("Says the counter's current value.")
 
   @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
-    ReproLog.record(.readCounterReturnedDialog)
+    ReproLog.record(.readCounterReturnedDialog, voiceOnly: systemContext.isVoiceOnly)
     return .result(dialog: "The counter is at \(Counter.value).")
   }
 }
@@ -24,7 +27,7 @@ struct ShowCounterCardIntent: AppIntent {
     "Shows the counter's current value in a card with buttons that change it.")
 
   @MainActor func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetIntent {
-    ReproLog.record(.showCardReturnedSnippetIntent)
+    ReproLog.record(.showCardReturnedSnippetIntent, voiceOnly: systemContext.isVoiceOnly)
     return .result(
       dialog: "The counter is at \(Counter.value).", snippetIntent: CounterSnippetIntent())
   }
@@ -37,15 +40,38 @@ struct ShowCounterSummaryIntent: AppIntent {
     "Shows the counter's current value as a picture, with no buttons.")
 
   @MainActor func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
-    ReproLog.record(.showSummaryReturnedView)
+    ReproLog.record(.showSummaryReturnedView, voiceOnly: systemContext.isVoiceOnly)
     return .result(
       dialog: "The counter is at \(Counter.value).", view: CounterView(value: Counter.value))
+  }
+}
+
+/// Returns what Apple's sample returns: a value, a dialog with full text to
+/// speak when the snippet can't be shown and supporting text for when it is,
+/// and a snippet intent.
+struct ShowCounterDetailsIntent: AppIntent {
+  static let title: LocalizedStringResource = "Show Counter Details"
+  static let description = IntentDescription(
+    "Returns the counter's current value, and shows its details in a card with buttons that change it.")
+
+  @MainActor func perform() async throws
+    -> some ReturnsValue<Int> & ProvidesDialog & ShowsSnippetIntent
+  {
+    ReproLog.record(.showDetailsReturnedSnippetIntent, voiceOnly: systemContext.isVoiceOnly)
+    let value = Counter.value
+    return .result(
+      value: value,
+      dialog: IntentDialog(
+        full: "The counter is at \(value).",
+        supporting: "Here are the counter's details."),
+      snippetIntent: CounterSnippetIntent())
   }
 }
 
 extension ReadCounterAloudIntent: ToolIntent {}
 extension ShowCounterCardIntent: ToolIntent {}
 extension ShowCounterSummaryIntent: ToolIntent {}
+extension ShowCounterDetailsIntent: ToolIntent {}
 
 /// The interactive snippet Show Counter Card returns. The system runs it to
 /// draw the card, and again after each button.
@@ -53,7 +79,7 @@ struct CounterSnippetIntent: SnippetIntent {
   static let title: LocalizedStringResource = "Counter Card"
 
   @MainActor func perform() async throws -> some IntentResult & ShowsSnippetView {
-    ReproLog.record(.snippetIntentPerformed)
+    ReproLog.record(.snippetIntentPerformed, voiceOnly: systemContext.isVoiceOnly)
     return .result(view: CounterView(value: Counter.value, interactive: true))
   }
 }
@@ -69,7 +95,7 @@ struct AdjustCounterIntent: AppIntent {
 
   @MainActor func perform() async throws -> some IntentResult {
     Counter.value += delta
-    ReproLog.record(.adjusted)
+    ReproLog.record(.adjusted, voiceOnly: systemContext.isVoiceOnly)
     return .result()
   }
 }

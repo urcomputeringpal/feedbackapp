@@ -35,6 +35,19 @@ import Testing
     #expect(late.first?.hasPrefix("BUG:") == true)
   }
 
+  @Test func everySnippetIntentResultGetsAVerdict() {
+    let verdicts = ReproLog.verdicts(for: [
+      .init(date: start, event: .showDetailsReturnedSnippetIntent, voiceOnly: true),
+      .init(date: start.addingTimeInterval(0.3), event: .snippetIntentPerformed),
+      .init(date: start.addingTimeInterval(20), event: .showCardReturnedSnippetIntent),
+    ], now: start.addingTimeInterval(60))
+    #expect(verdicts.count == 2)
+    #expect(verdicts.first?.hasPrefix("OK:") == true)
+    #expect(verdicts.first?.contains("Show Counter Details") == true)
+    #expect(verdicts.last?.hasPrefix("BUG:") == true)
+    #expect(verdicts.last?.contains("Show Counter Card") == true)
+  }
+
   @Test func otherIntentsHaveNoVerdict() {
     #expect(
       ReproLog.verdicts(for: [
