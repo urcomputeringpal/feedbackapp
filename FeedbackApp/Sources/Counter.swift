@@ -1,19 +1,20 @@
 import Foundation
 import os
 
-/// A number the intents read and change, kept in UserDefaults so the app and
-/// every intent run see the same value.
+/// A number the intents read and change. It's kept in a file rather than
+/// UserDefaults because the system may run the intents in another process
+/// than the one showing the app, and a file is read fresh each time.
 enum Counter {
-  private static let key = "counter"
+  private static let url = URL.documentsDirectory.appending(path: "counter.json")
 
   static var value: Int {
-    get { UserDefaults.standard.integer(forKey: key) }
-    set { UserDefaults.standard.set(newValue, forKey: key) }
+    get { (try? JSONDecoder().decode(Int.self, from: Data(contentsOf: url))) ?? 0 }
+    set { try? JSONEncoder().encode(newValue).write(to: url, options: .atomic) }
   }
 }
 
 /// What the system asked the app to do, newest last, so the app can show
-/// whether a result's snippet was ever requested.
+/// whether a result's snippet was ever requested. In a file, like Counter.
 enum ReproLog {
   enum Event: String, Codable, CaseIterable {
     case readCounterReturnedDialog = "Read Counter Aloud returned a dialog"
@@ -32,18 +33,13 @@ enum ReproLog {
   /// How long after Show Counter Card returns the snippet intent must run.
   static let snippetDeadline: TimeInterval = 10
 
-  private static let key = "reproLog"
+  private static let url = URL.documentsDirectory.appending(path: "repro-log.json")
   private static let logger = Logger(
     subsystem: "com.urcomputeringpal.FeedbackApp", category: "repro")
 
   static var entries: [Entry] {
-    get {
-      guard let data = UserDefaults.standard.data(forKey: key) else { return [] }
-      return (try? JSONDecoder().decode([Entry].self, from: data)) ?? []
-    }
-    set {
-      UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: key)
-    }
+    get { (try? JSONDecoder().decode([Entry].self, from: Data(contentsOf: url))) ?? [] }
+    set { try? JSONEncoder().encode(newValue).write(to: url, options: .atomic) }
   }
 
   static func record(_ event: Event, at date: Date = .now) {
@@ -53,8 +49,9 @@ enum ReproLog {
   }
 
   /// One line per Show Counter Card result: `OK` when the system ran the
-  /// snippet intent soon after, `BUG` when it never did.
-  static func verdicts(for entries: [Entry]) -> [String] {
+  /// snippet intent soon after, `BUG` when it didn't within the deadline, and
+  /// `WAIT` until then.
+  static func verdicts(for entries: [Entry], now: Date = .now) -> [String] {
     entries.enumerated().compactMap { index, entry in
       guard entry.event == .showCardReturnedSnippetIntent else { return nil }
       let time = entry.date.formatted(date: .omitted, time: .standard)
@@ -66,6 +63,9 @@ enum ReproLog {
         let delay = snippet.date.timeIntervalSince(entry.date)
           .formatted(.number.precision(.fractionLength(1)))
         return "OK: \(time) Show Counter Card's snippet was requested after \(delay) s"
+      }
+      if now.timeIntervalSince(entry.date) < snippetDeadline {
+        return "WAIT: \(time) Show Counter Card's snippet hasn't been requested yet"
       }
       return "BUG: \(time) Show Counter Card's snippet was never requested"
     }

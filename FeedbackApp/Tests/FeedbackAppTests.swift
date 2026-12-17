@@ -27,6 +27,14 @@ import Testing
     #expect(verdicts.first?.hasPrefix("BUG:") == true)
   }
 
+  @Test func snippetNotRequestedYetIsWaiting() {
+    let card = ReproLog.Entry(date: start, event: .showCardReturnedSnippetIntent)
+    let waiting = ReproLog.verdicts(for: [card], now: start.addingTimeInterval(2))
+    #expect(waiting.first?.hasPrefix("WAIT:") == true)
+    let late = ReproLog.verdicts(for: [card], now: start.addingTimeInterval(11))
+    #expect(late.first?.hasPrefix("BUG:") == true)
+  }
+
   @Test func otherIntentsHaveNoVerdict() {
     #expect(
       ReproLog.verdicts(for: [

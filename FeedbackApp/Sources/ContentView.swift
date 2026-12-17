@@ -5,6 +5,9 @@ import SwiftUI
 struct ContentView: View {
   @Environment(\.scenePhase) private var scenePhase
   @State private var entries = ReproLog.entries
+  @State private var counter = Counter.value
+  @State private var now = Date.now
+  @State private var printed: Set<String> = []
 
   var body: some View {
     NavigationStack {
@@ -15,7 +18,7 @@ struct ContentView: View {
           Text("“Show the counter summary in Counter Lab”")
         }
         Section("Verdicts") {
-          let verdicts = ReproLog.verdicts(for: entries)
+          let verdicts = ReproLog.verdicts(for: entries, now: now)
           if verdicts.isEmpty {
             Text("Nothing yet")
           }
@@ -29,20 +32,33 @@ struct ContentView: View {
           }
         }
       }
-      .navigationTitle("Counter: \(Counter.value)")
+      .navigationTitle("Counter: \(counter)")
       .toolbar {
         Button("Clear") {
           ReproLog.entries = []
           entries = []
         }
       }
-      .refreshable { entries = ReproLog.entries }
+      .refreshable { reload() }
     }
-    .onChange(of: scenePhase) {
+    // Siri runs the intents while the app is in the background, or in another
+    // process, so read the log again every second while the app is showing.
+    .task(id: scenePhase) {
       guard scenePhase == .active else { return }
-      entries = ReproLog.entries
-      for verdict in ReproLog.verdicts(for: entries) { print(verdict) }
+      while !Task.isCancelled {
+        reload()
+        try? await Task.sleep(for: .seconds(1))
+      }
     }
+  }
+
+  private func reload() {
+    now = .now
+    counter = Counter.value
+    entries = ReproLog.entries
+    let verdicts = ReproLog.verdicts(for: entries, now: now)
+    for verdict in verdicts where !printed.contains(verdict) { print(verdict) }
+    printed = Set(verdicts)
   }
 }
 
