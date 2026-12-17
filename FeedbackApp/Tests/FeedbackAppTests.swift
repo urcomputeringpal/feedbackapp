@@ -56,3 +56,39 @@ import Testing
       ]).isEmpty)
   }
 }
+
+/// The app checks off the steps it asks for in order, from the log.
+@MainActor struct PlanTests {
+  let start = Date(timeIntervalSinceReferenceDate: 0)
+
+  @Test func stepsMatchTheLogInOrder() {
+    let entries: [ReproLog.Entry] = [
+      .init(date: start, event: .showCardReturnedSnippetIntent),
+      // Not a step: the snippet intent the card returned.
+      .init(date: start.addingTimeInterval(0.2), event: .snippetIntentPerformed),
+      // Out of order: step 4 before step 2, so it doesn't count as step 4.
+      .init(date: start.addingTimeInterval(30), event: .readCounterReturnedDialog),
+      .init(date: start.addingTimeInterval(60), event: .showDetailsReturnedSnippetIntent),
+    ]
+    let progress = Plan.progress(entries)
+    #expect(progress == [1: 0, 2: 3])
+    #expect(Plan.steps.first { progress[$0.id] == nil }?.id == 3)
+  }
+
+  @Test func theSamePhraseCompletesItsNextStep() {
+    let card = ReproLog.Entry(date: start, event: .showCardReturnedSnippetIntent)
+    let entries = [
+      card,
+      .init(date: start, event: .showDetailsReturnedSnippetIntent),
+      .init(date: start, event: .showSummaryReturnedView),
+      .init(date: start, event: .readCounterReturnedDialog),
+      card,
+      card,
+    ]
+    #expect(Plan.progress(entries) == [1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5])
+  }
+
+  @Test func stepIDsAreUniqueAndInOrder() {
+    #expect(Plan.steps.map(\.id) == Array(1...Plan.steps.count))
+  }
+}
