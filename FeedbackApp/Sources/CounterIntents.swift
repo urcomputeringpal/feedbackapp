@@ -27,9 +27,15 @@ struct ShowCounterCardIntent: AppIntent {
     "Shows the counter's current value in a card with buttons that change it.")
 
   @MainActor func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetIntent {
-    ReproLog.record(.showCardReturnedSnippetIntent, voiceOnly: systemContext.isVoiceOnly)
-    return .result(
-      dialog: "The counter is at \(Counter.value).", snippetIntent: CounterSnippetIntent())
+    let voiceOnly = systemContext.isVoiceOnly
+    let dialog: IntentDialog = "The counter is at \(Counter.value)."
+    // The workaround: the same result type, with the empty snippet intent the API defaults to.
+    if Workaround.leavesOutSnippetWhenVoiceOnly && voiceOnly {
+      ReproLog.record(.showCardLeftOutSnippet, voiceOnly: voiceOnly)
+      return .result(dialog: dialog, snippetIntent: EmptySnippetIntent())
+    }
+    ReproLog.record(.showCardReturnedSnippetIntent, voiceOnly: voiceOnly)
+    return .result(dialog: dialog, snippetIntent: CounterSnippetIntent())
   }
 }
 
@@ -57,14 +63,17 @@ struct ShowCounterDetailsIntent: AppIntent {
   @MainActor func perform() async throws
     -> some ReturnsValue<Int> & ProvidesDialog & ShowsSnippetIntent
   {
-    ReproLog.record(.showDetailsReturnedSnippetIntent, voiceOnly: systemContext.isVoiceOnly)
+    let voiceOnly = systemContext.isVoiceOnly
     let value = Counter.value
-    return .result(
-      value: value,
-      dialog: IntentDialog(
-        full: "The counter is at \(value).",
-        supporting: "Here are the counter's details."),
-      snippetIntent: CounterSnippetIntent())
+    let dialog = IntentDialog(
+      full: "The counter is at \(value).",
+      supporting: "Here are the counter's details.")
+    if Workaround.leavesOutSnippetWhenVoiceOnly && voiceOnly {
+      ReproLog.record(.showDetailsLeftOutSnippet, voiceOnly: voiceOnly)
+      return .result(value: value, dialog: dialog, snippetIntent: EmptySnippetIntent())
+    }
+    ReproLog.record(.showDetailsReturnedSnippetIntent, voiceOnly: voiceOnly)
+    return .result(value: value, dialog: dialog, snippetIntent: CounterSnippetIntent())
   }
 }
 

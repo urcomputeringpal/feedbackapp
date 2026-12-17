@@ -88,6 +88,29 @@ import Testing
     #expect(Plan.progress(entries) == [1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5])
   }
 
+  @Test func theWorkaroundStepsNeedTheWorkaroundsEvents() {
+    let card = ReproLog.Entry(date: start, event: .showCardReturnedSnippetIntent)
+    let details = ReproLog.Entry(date: start, event: .showDetailsReturnedSnippetIntent)
+    let firstSeven = [
+      card, details,
+      .init(date: start, event: .showSummaryReturnedView),
+      .init(date: start, event: .readCounterReturnedDialog),
+      card, card, details,
+    ]
+    // Without the workaround, HomeView's card and details complete CarPlay's steps instead.
+    #expect(Plan.progress(firstSeven + [card])[8] == nil)
+    let withWorkaround = firstSeven + [
+      .init(date: start, event: .showCardLeftOutSnippet),
+      .init(date: start, event: .showDetailsLeftOutSnippet),
+    ]
+    #expect(Plan.progress(withWorkaround)[8] == 7)
+    #expect(Plan.progress(withWorkaround)[9] == 8)
+    // Results without a snippet intent get no verdict.
+    #expect(
+      ReproLog.verdicts(for: withWorkaround, now: start)
+        == ReproLog.verdicts(for: firstSeven, now: start))
+  }
+
   @Test func stepIDsAreUniqueAndInOrder() {
     #expect(Plan.steps.map(\.id) == Array(1...Plan.steps.count))
   }

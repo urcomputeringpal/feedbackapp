@@ -13,6 +13,18 @@ enum Counter {
   }
 }
 
+/// Whether Show Counter Card and Show Counter Details leave out their snippet intent when the
+/// request is voice only, as a workaround: they return `EmptySnippetIntent` instead. Off
+/// unless turned on in the app. In a file, like Counter.
+enum Workaround {
+  private static let url = URL.documentsDirectory.appending(path: "workaround.json")
+
+  static var leavesOutSnippetWhenVoiceOnly: Bool {
+    get { (try? JSONDecoder().decode(Bool.self, from: Data(contentsOf: url))) ?? false }
+    set { try? JSONEncoder().encode(newValue).write(to: url, options: .atomic) }
+  }
+}
+
 /// What the system asked the app to do, newest last, so the app can show
 /// whether a result's snippet was ever requested. In a file, like Counter.
 enum ReproLog {
@@ -24,6 +36,9 @@ enum ReproLog {
       "Show Counter Details returned a value, a full and supporting dialog, and CounterSnippetIntent"
     case snippetIntentPerformed = "CounterSnippetIntent.perform() ran"
     case showSummaryReturnedView = "Show Counter Summary returned a dialog and a static view"
+    case showCardLeftOutSnippet = "Show Counter Card returned a dialog and EmptySnippetIntent"
+    case showDetailsLeftOutSnippet =
+      "Show Counter Details returned a value, a full and supporting dialog, and EmptySnippetIntent"
     case adjusted = "AdjustCounterIntent.perform() ran"
 
     /// The tool, for results that include a snippet intent.
@@ -98,6 +113,8 @@ enum Plan {
     let instructions: String
     let steps: [Step]
     var then: String? = nil
+    /// Whether the steps need the workaround on.
+    var usesWorkaround = false
   }
 
   struct Step: Identifiable {
@@ -131,11 +148,20 @@ enum Plan {
       ],
       then: "Then, once any tones stop, start a sysdiagnose: press both volume buttons and the side button together, once."),
     Place(
-      id: "CarPlay (optional)",
-      instructions: "Through the car's microphone.",
+      id: "Apple HomeView, leaving out the snippet",
+      instructions: "Turn on the workaround first. Then wait for an answer, or about 30 seconds of tones, before the next.",
       steps: [
-        Step(id: 8, phrase: "Show the counter card in Counter Lab", event: .showCardReturnedSnippetIntent),
-        Step(id: 9, phrase: "Show the counter details in Counter Lab", event: .showDetailsReturnedSnippetIntent),
+        Step(id: 8, phrase: "Show the counter card in Counter Lab", event: .showCardLeftOutSnippet),
+        Step(id: 9, phrase: "Show the counter details in Counter Lab", event: .showDetailsLeftOutSnippet),
+      ],
+      then: "If HomeView plays tones instead of answering, start a sysdiagnose once they stop.",
+      usesWorkaround: true),
+    Place(
+      id: "CarPlay (optional)",
+      instructions: "Through the car's microphone, with the workaround off.",
+      steps: [
+        Step(id: 10, phrase: "Show the counter card in Counter Lab", event: .showCardReturnedSnippetIntent),
+        Step(id: 11, phrase: "Show the counter details in Counter Lab", event: .showDetailsReturnedSnippetIntent),
       ]),
   ]
 

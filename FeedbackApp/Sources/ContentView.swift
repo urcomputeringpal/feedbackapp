@@ -8,6 +8,7 @@ struct ContentView: View {
   @State private var counter = Counter.value
   @State private var now = Date.now
   @State private var printed: Set<String> = []
+  @State private var workaround = Workaround.leavesOutSnippetWhenVoiceOnly
 
   var body: some View {
     NavigationStack {
@@ -23,6 +24,9 @@ struct ContentView: View {
             Text(place.instructions)
               .font(.callout)
               .foregroundStyle(.secondary)
+            if place.usesWorkaround {
+              Toggle("Leave out the snippet when isVoiceOnly", isOn: $workaround)
+            }
             ForEach(place.steps) { step in
               let index = progress[step.id]
               StepRow(
@@ -60,6 +64,7 @@ struct ContentView: View {
         }
       }
       .refreshable { reload() }
+      .onChange(of: workaround) { Workaround.leavesOutSnippetWhenVoiceOnly = workaround }
     }
     // Siri runs the intents while the app is in the background, or in another
     // process, so read the log again every second while the app is showing.
