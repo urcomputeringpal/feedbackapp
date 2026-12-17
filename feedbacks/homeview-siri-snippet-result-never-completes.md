@@ -6,7 +6,9 @@
 
 ---
 
-When Siri on Apple HomeView calls an app's `ToolIntent` and the intent's result includes a snippet intent (`ProvidesDialog & ShowsSnippetIntent`), HomeView never speaks the dialog or shows the snippet. The intent's `perform()` runs on the paired iPhone and returns, but the system never calls the snippet intent's `perform()`. HomeView plays a tone again and again, and about 30 seconds later Siri cancels the request. A result with only a dialog, or with a dialog and a static view (`ShowsSnippetView`), is spoken on HomeView right away, and the same tool from Siri on the iPhone shows its snippet.
+When Siri on Apple HomeView calls an app's `ToolIntent` and the intent's result includes a snippet intent (`ShowsSnippetIntent`), HomeView never speaks the dialog or shows the snippet. The intent's `perform()` runs on the paired iPhone and returns, but the system never calls the snippet intent's `perform()`. HomeView plays a tone again and again until Siri cancels the request, 30 seconds later. This happens with a plain dialog and with a value and a full and supporting dialog shaped like the example in "Displaying static and interactive snippets".
+
+The same results are spoken through AirPods and shown on the iPhone, where the system runs the snippet intent within 0.2 seconds. On HomeView, results with only a dialog, or with a dialog and a static view (`ShowsSnippetView`), are spoken right away. `systemContext.isVoiceOnly` is `true` for every request from HomeView.
 
 Whatever the tool changed still happens, so people hear nothing after Siri has changed something for them.
 
@@ -15,28 +17,23 @@ Whatever the tool changed still happens, so people hear nothing after Siri has c
 - Xcode 27.3 (27C47)
 - iPhone 17 Pro, iOS 27.3 (24C69), with Apple Intelligence and Siri on
 - Apple HomeView (HomeAccessory17,1), 27.3.0, set up with that iPhone's Apple Account
+- AirPods paired with that iPhone
 
 ## Steps to Reproduce
 
-1. Build and run the repro app, Counter Lab, on the iPhone that HomeView is set up with. Its deployment target is iOS 27.3, and its three intents are `ToolIntent`s.
-2. Ask Siri on HomeView: "Read the counter aloud in Counter Lab". This intent's result has only a dialog.
-3. Ask Siri on HomeView: "Show the counter card in Counter Lab". This intent's result has a dialog and a snippet intent.
-4. Ask Siri on HomeView: "Show the counter summary in Counter Lab". This intent's result has a dialog and a static view.
-5. Ask Siri on the iPhone: "Show the counter card in Counter Lab".
-6. Look at Counter Lab on the iPhone. It lists each intent the system ran, and for each Show Counter Card result, whether the system then ran its snippet intent within 10 seconds: `OK: <time> Show Counter Card's snippet was requested after 0.2 s`, or `BUG: <time> Show Counter Card's snippet was never requested`.
+1. Build and run the repro app, Counter Lab, on the iPhone that HomeView is set up with. Its deployment target is iOS 27.3, and its four intents are `ToolIntent`s. Its screen lists what to say on each device, in order, and checks off each step when the system runs the intent.
+2. Ask Siri on HomeView each of these, waiting for an answer or for the tones to stop before the next:
+   1. "Show the counter card in Counter Lab". The result has a dialog and a snippet intent.
+   2. "Show the counter details in Counter Lab". The result has a value, a full and supporting dialog, and a snippet intent.
+   3. "Show the counter summary in Counter Lab". The result has a dialog and a static view.
+   4. "Read the counter aloud in Counter Lab". The result has only a dialog.
+3. Hold the iPhone's side button and ask: "Show the counter card in Counter Lab".
+4. Lock the iPhone and put it in a pocket. Through AirPods, ask "Show the counter card in Counter Lab", then "Show the counter details in Counter Lab".
+5. Look at Counter Lab. For each result with a snippet intent, it shows whether the system ran the snippet intent within 10 seconds (`OK: … snippet was requested after 0.2 s` or `BUG: … snippet was never requested`), and the `isVoiceOnly` each intent saw.
 
 ## Example Code
 
 ```swift
-/// Spoken on HomeView.
-struct ReadCounterAloudIntent: AppIntent {
-  static let title: LocalizedStringResource = "Read Counter Aloud"
-
-  @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
-    .result(dialog: "The counter is at \(Counter.value).")
-  }
-}
-
 /// Never answers on HomeView.
 struct ShowCounterCardIntent: AppIntent {
   static let title: LocalizedStringResource = "Show Counter Card"
@@ -46,8 +43,32 @@ struct ShowCounterCardIntent: AppIntent {
   }
 }
 
-extension ReadCounterAloudIntent: ToolIntent {}
+/// Shaped like ClosestLandmarkIntent in "Displaying static and interactive snippets".
+/// Also never answers on HomeView.
+struct ShowCounterDetailsIntent: AppIntent {
+  static let title: LocalizedStringResource = "Show Counter Details"
+
+  @MainActor func perform() async throws -> some ReturnsValue<Int> & ProvidesDialog & ShowsSnippetIntent {
+    let value = Counter.value
+    return .result(
+      value: value,
+      dialog: IntentDialog(full: "The counter is at \(value).", supporting: "Here are the counter's details."),
+      snippetIntent: CounterSnippetIntent())
+  }
+}
+
+/// Spoken on HomeView.
+struct ReadCounterAloudIntent: AppIntent {
+  static let title: LocalizedStringResource = "Read Counter Aloud"
+
+  @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
+    .result(dialog: "The counter is at \(Counter.value).")
+  }
+}
+
 extension ShowCounterCardIntent: ToolIntent {}
+extension ShowCounterDetailsIntent: ToolIntent {}
+extension ReadCounterAloudIntent: ToolIntent {}
 
 struct CounterSnippetIntent: SnippetIntent {
   static let title: LocalizedStringResource = "Counter Card"
@@ -63,61 +84,85 @@ Full reproduction case: https://github.com/urcomputeringpal/feedbackapp/blob/hom
 
 ## Expected Result
 
-On HomeView, Siri speaks "The counter is at 0." for all three requests, and shows the counter where it can show a snippet. Counter Lab shows `OK` for each Show Counter Card result.
+Siri on HomeView speaks "The counter is at 0." for all four requests.
 
-If HomeView can't show this snippet, it speaks the dialog and leaves the snippet out, as it does for a static view.
+"Displaying static and interactive snippets" returns a dialog with the snippet intent "to enable the system to speak the result of the intent on devices without a screen or when a person uses AirPods". The documentation for `isVoiceOnly` says "for intents that return structured `IntentDialog` values, the system already handles adaptation between voice and visual contexts automatically". HomeView reports `isVoiceOnly` as `true`, so we expect it to speak the dialog, as it does for a static view, and as AirPods does for these same results.
+
+HomeView has a screen, so ideally it would also show the snippet, as the iPhone does.
+
+The documentation also notes that "when someone performs an action with Siri AI that invokes your app intent, the system might not display `IntentDialog` or `ShowsSnippetView`". We read that as the system choosing how to present a result, not as the request never finishing.
 
 ## Actual Result
 
-- "Read the counter aloud": HomeView speaks "The counter is at 0." within a second.
-- "Show the counter card": HomeView plays a tone, then plays it again every few seconds, and never speaks or shows anything. After about 30 seconds it stops. Counter Lab shows that `ShowCounterCardIntent.perform()` returned, that `CounterSnippetIntent.perform()` never ran, and `BUG: … Show Counter Card's snippet was never requested`. This happened both times we asked.
-- "Show the counter summary": HomeView speaks "The counter is at 0." and shows no picture.
-- From Siri on the iPhone, "Show the counter card" shows the snippet. The system ran `CounterSnippetIntent.perform()` 0.2 seconds after `ShowCounterCardIntent.perform()` returned, and Counter Lab shows `OK`.
+Counter Lab's log from one round of the steps above:
 
-The iPhone's log (sysdiagnose `sysdiagnose_2026.12.17_10-19-15-0600_iPhone-OS_iPhone_24C69.tar.gz` attached, times CST) shows where it stops. The HomeView is named Kitchen.
+| Where | Request | `isVoiceOnly` | What happened |
+|---|---|---|---|
+| HomeView | Show the counter card | `true` | Tones, then nothing. Snippet intent never ran. Cancelled 30.1 s later. |
+| HomeView | Show the counter details | `true` | Tones, then nothing. Snippet intent never ran. Cancelled 9.8 s later, just before the next request reached the iPhone. |
+| HomeView | Show the counter summary | `true` | Spoke "The counter is at 0." and showed no picture. |
+| HomeView | Read the counter aloud | `true` | Spoke "The counter is at 0." |
+| iPhone | Show the counter card | `false` | Showed the snippet. Snippet intent ran after 0.17 s. |
+| AirPods, iPhone just locked | Show the counter card | `false` | Spoke in the AirPods and showed the snippet on the Lock Screen. Snippet intent ran after 0.18 s. |
+| AirPods, iPhone in a pocket | Show the counter details | `true` | Spoke in the AirPods. Snippet intent ran after 0.15 s. |
 
-From Siri on the iPhone, `intelligenceflowd` donates the response 80 ms after the result, then the system runs the snippet intent:
+An earlier round reproduced the HomeView card result the same way twice.
+
+The iPhone's log (sysdiagnose `sysdiagnose_2026.12.17_10-50-17-0600_iPhone-OS_iPhone_24C69.tar.gz` attached, times CST) shows where it stops. The HomeView is named Kitchen.
+
+From Siri on the iPhone, the session's client is `assistantd`. Its snippet service builds the snippet response 30 ms after the response is generated, the response is donated, and the system runs the snippet intent:
 
 ```
-10:13:30.528 intelligenceflowd [com.apple.shortcuts:ToolKitExecutionHybrid] route: session=58D90E9C-… tool=com.urcomputeringpal.FeedbackApp.ShowCounterCardIntent -> direct
-10:13:30.565 FeedbackApp [com.apple.appintents:Execution] Invoking ShowCounterCardIntent.perform()
-10:13:30.575 intelligenceflowd [com.apple.shortcuts:ToolKitExecutionHybrid] Dialog: showResult (snippet: true)
-10:13:30.655 intelligenceflowd [com.apple.AgentCanvasPersistence:Persistence] [PersistenceProcessor] Successfully donated response artifactId:A84DA52E-…
-10:13:30.768 FeedbackApp [com.apple.appintents:Execution] Invoking CounterSnippetIntent.perform()
+10:48:50.665 intelligenceflowd Dialog: showResult (snippet: true)
+10:48:50.693 intelligenceflowd [SessionCoordinator <…|com.apple.assistant.assistantd|com.apple.siri>] Event ID: 9ADE775B-… is SystemResponseGenerated
+10:48:50.696 assistantd [FlowToolsSnippetService] SnippetService: responseFor processing response … dialogCount=1 …
+10:48:50.724 intelligenceflowd [SessionCoordinator <…|com.apple.assistant.assistantd|com.apple.siri>] Processing client transaction request with events: [GeneratedSnippetResponse].
+10:48:50.730 intelligenceflowd [PersistenceProcessor] Successfully donated response artifactId:7914112C-… for eventId:9ADE775B-…
+10:48:50.829 FeedbackApp [PerformAction] Invoking CounterSnippetIntent.perform()
 ```
 
-From Siri on HomeView, the same result starts the `com.apple.intelligenceflow.response.dialog.inform` action, which never donates a response, and Siri cancels it 30.2 seconds later. `CounterSnippetIntent.perform()` never runs:
+From Siri on HomeView, the session's client is `intelligenceflowd` itself, and the phone's snippet service isn't involved. For the static view, a message arrives 19 ms after the response is generated, then the snippet response, and the response is donated and spoken:
 
 ```
-10:18:47.609 rapportd [com.apple.rapport:RPNWPeer] Request from Kitchen:0x600007870f07000, senderID=308ac05cf742, …
-10:18:52.940 rapportd [com.apple.rapport:RPNWNetworkAgent] [pid:10584,id:E2A6B776] DISCOVER: appSvc:'remoteappintents' …
-10:18:56.168 intelligenceflowd [com.apple.shortcuts:ToolKitExecutionHybrid] route: session=60CFA4BD-… tool=com.urcomputeringpal.FeedbackApp.ShowCounterCardIntent -> direct
-10:18:56.201 FeedbackApp [com.apple.appintents:Execution] Invoking ShowCounterCardIntent.perform()
-10:18:56.203 FeedbackApp [com.apple.appintents:Execution] ShowCounterCardIntent.perform() finished
-10:18:56.209 intelligenceflowd [com.apple.shortcuts:ToolKitExecutionHybrid] Dialog: showResult (snippet: true)
-10:18:56.229 intelligenceflowd [com.apple.intelligenceflow:Interpreter] AuthenticationRequirementEvaluator: Evaluating with provided action (statementId: <private>, toolId: com.apple.intelligenceflow.response.dialog.inform, …
-10:19:26.409 intelligenceflowd [com.apple.intelligenceflow:Session] Event ID: 3002D48A-… is SiriRequestCanceled
-10:19:26.410 intelligenceflowd [com.apple.intelligenceflow:Session] Event ID: A7462FD1-… is SystemTurnCanceled
-10:19:26.415 intelligenceflowd [com.apple.intelligenceflow:Executor] Cancelling ongoing action: com.apple.intelligenceflow.response.dialog.inform
+10:48:12.987 intelligenceflowd route: session=86C99E8F-… tool=com.urcomputeringpal.FeedbackApp.ShowCounterSummaryIntent -> direct
+10:48:13.020 intelligenceflowd Dialog: showResult (snippet: true)
+10:48:13.040 intelligenceflowd [SessionCoordinator <…|com.apple.intelligenceflow.intelligenceflowd|nil>] Event ID: 054FF28D-… is SystemResponseGenerated
+10:48:13.059 intelligenceflowd [com.apple.siri.sirinetwork:MessageCenter] message Center Received message <private> of type <private>
+10:48:13.060 intelligenceflowd [SessionCoordinator <…|com.apple.intelligenceflow.intelligenceflowd|nil>] Event ID: A11AE9EB-… is GeneratedSnippetResponse
+10:48:13.065 intelligenceflowd [PersistenceProcessor] Successfully donated response artifactId:26EA3C16-… for eventId:054FF28D-…
 ```
 
-The first card request from HomeView, at 10:14:26, also logged `Dialog: showResult (snippet: true)` and no donated response, until the next request cancelled it at 10:14:38.
+For the snippet intent, no snippet response ever arrives. The response is never donated, the snippet intent never runs, and Siri cancels the `com.apple.intelligenceflow.response.dialog.inform` action 30 seconds later:
 
-From Siri on HomeView, results without a snippet intent are donated right away. Read Counter Aloud logged `Dialog: showResult (snippet: false)` at 10:14:16.203 and a donated response 47 ms later. Show Counter Summary, with a static view, logged `Dialog: showResult (snippet: true)` at 10:14:42.570 and a donated response 79 ms later.
+```
+10:47:09.425 rapportd [RPNWPeer] Request from Kitchen:0x600007870f07000, senderID=308ac05cf742, …
+10:47:14.132 intelligenceflowd route: session=86C99E8F-… tool=com.urcomputeringpal.FeedbackApp.ShowCounterCardIntent -> direct
+10:47:14.182 FeedbackApp [PerformAction] Invoking ShowCounterCardIntent.perform()
+10:47:14.186 FeedbackApp Show Counter Card returned a dialog and CounterSnippetIntent (isVoiceOnly: true)
+10:47:14.197 intelligenceflowd Dialog: showResult (snippet: true)
+10:47:14.240 intelligenceflowd AuthenticationRequirementEvaluator: Evaluating with provided action (statementId: <private>, toolId: com.apple.intelligenceflow.response.dialog.inform, parameterCount: 4)
+10:47:14.245 intelligenceflowd [SessionCoordinator <…|com.apple.intelligenceflow.intelligenceflowd|nil>] Event ID: A7F3C422-… is SystemResponseGenerated
+10:47:19.246 assistantd [FlowToolsSnippetService] SnippetService: unregistering all response manifests count=0
+10:47:44.287 intelligenceflowd [SessionCoordinator <…|com.apple.intelligenceflow.intelligenceflowd|nil>] Event ID: 6F43C280-… is SiriRequestCanceled
+10:47:44.290 intelligenceflowd [Executor] Cancelling ongoing action: com.apple.intelligenceflow.response.dialog.inform
+```
 
-We saw the same in another app with three different tools that return a snippet intent: every request went silent and was cancelled after 15 to 30 seconds, while tools in the same app that return only a dialog were spoken every time.
+Show Counter Details from HomeView, at 10:47:52, logged the same, until it was cancelled at 10:48:01.800, just before the next request reached the iPhone.
+
+We saw the same in another app with three different tools that return a snippet intent: every request from HomeView went silent and was cancelled after 15 to 30 seconds, while tools in the same app that return only a dialog were spoken every time.
 
 ## Impact
 
-- An app can't use one `ToolIntent` for both iPhone and HomeView: on HomeView, a result with a snippet intent is never spoken, and the person doesn't know whether their request worked, though it did.
+- An app can't use one `ToolIntent` for iPhone, AirPods and HomeView: on HomeView, a result with a snippet intent is never spoken, and the person doesn't know whether their request worked, though it did.
 - Snippets are how App Intents show a result and offer follow-up controls on iPhone, so apps that adopt them for Siri on iPhone go silent on HomeView.
-- Returning a static view (`ShowsSnippetView`) instead of a snippet intent is spoken on HomeView, but takes the snippet's buttons away from Siri on iPhone too, since Siri on iPhone calls the same tool.
+- Returning a static view (`ShowsSnippetView`) instead is spoken on HomeView, but takes the snippet's buttons away from Siri on iPhone too, since Siri on iPhone calls the same tool. Leaving the snippet intent out when `isVoiceOnly` is `true` would also drop it from AirPods requests that report `true`, and the documentation says apps that return `IntentDialog` shouldn't need to check it.
 
 ## What Would Help
 
-- On HomeView, show the snippet, or speak the dialog without it, rather than dropping the whole response.
-- If a tool's result needs to differ on HomeView, a way for the intent to know where Siri will present it, so it can leave the snippet out there.
-- Document which result types Siri on HomeView can present.
+- On HomeView, speak the dialog of a result that includes a snippet intent, as it does for a static view, and as AirPods does.
+- Show the snippet on HomeView's screen, as on iPhone.
+- If the snippet can't be shown, finish the response with the dialog rather than leaving it waiting until Siri cancels it.
+- Document which result types Siri on HomeView presents.
 
 ## Related Feedbacks
 
