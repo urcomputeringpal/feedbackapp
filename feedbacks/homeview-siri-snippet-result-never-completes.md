@@ -151,11 +151,27 @@ Show Counter Details from HomeView, at 10:47:52, logged the same, until it was c
 
 We saw the same in another app with three different tools that return a snippet intent: every request from HomeView went silent and was cancelled after 15 to 30 seconds, while tools in the same app that return only a dialog were spoken every time.
 
+## Workaround
+
+Returning `EmptySnippetIntent` in place of the snippet intent when `systemContext.isVoiceOnly` is `true` makes HomeView speak the dialog. Counter Lab has a switch for it, "Leave out the snippet when isVoiceOnly", and with it on, HomeView spoke "The counter is at 0." for both Show Counter Card and Show Counter Details:
+
+```swift
+@MainActor func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetIntent {
+  let dialog: IntentDialog = "The counter is at \(Counter.value)."
+  if systemContext.isVoiceOnly {
+    return .result(dialog: dialog, snippetIntent: EmptySnippetIntent())
+  }
+  return .result(dialog: dialog, snippetIntent: CounterSnippetIntent())
+}
+```
+
+This needs every tool that returns a snippet intent to check `isVoiceOnly`, which the documentation says apps returning `IntentDialog` shouldn't need to, and it also leaves the snippet out of voice-only requests through AirPods, which can show it.
+
 ## Impact
 
 - An app can't use one `ToolIntent` for iPhone, AirPods and HomeView: on HomeView, a result with a snippet intent is never spoken, and the person doesn't know whether their request worked, though it did.
 - Snippets are how App Intents show a result and offer follow-up controls on iPhone, so apps that adopt them for Siri on iPhone go silent on HomeView.
-- Returning a static view (`ShowsSnippetView`) instead is spoken on HomeView, but takes the snippet's buttons away from Siri on iPhone too, since Siri on iPhone calls the same tool. Leaving the snippet intent out when `isVoiceOnly` is `true` would also drop it from AirPods requests that report `true`, and the documentation says apps that return `IntentDialog` shouldn't need to check it.
+- Returning a static view (`ShowsSnippetView`) instead is spoken on HomeView, but takes the snippet's buttons away from Siri on iPhone too, since Siri on iPhone calls the same tool.
 
 ## What Would Help
 
