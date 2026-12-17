@@ -1,4 +1,6 @@
-xcuserdata
+.DS_Store
+xcuserdata/
 buildServer.json
-Derived
-.build
+.build/
+build/
+DerivedData/
